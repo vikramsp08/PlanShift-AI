@@ -8,10 +8,11 @@ import re
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, ConfigDict, SecretStr, field_validator
+from . import cloud
 from .storage import database
 
 router = APIRouter(prefix="/api/auth", tags=["Account"])
-COOKIE = "ps_account_8003"
+COOKIE = "__Host-ps_account" if cloud.ACTIVE else "ps_account_8003"
 TTL = 12 * 60 * 60
 attempts = defaultdict(deque)
 lock = threading.Lock()
@@ -97,7 +98,7 @@ def issue(conn, request, response, user):
         VALUES (%s, %s, now() + %s * interval '1 second')
     """, (digest(raw), user["id"], TTL))
     response.set_cookie(COOKIE, raw, httponly=True, samesite="strict",
-                        secure=request.url.scheme == "https", path="/", max_age=TTL)
+                        secure=cloud.ACTIVE or request.url.scheme == "https", path="/", max_age=TTL)
     return {"username": user["username"], "key": session_key(raw)}
 
 
@@ -133,6 +134,7 @@ def session(request: Request):
 @router.post("/signup", status_code=201)
 def signup(credentials: Credentials, request: Request, response: Response):
     rate_limit(request)
+    cloud.require_invite(request.headers.get("X-PlanShift-Invite", ""))
     hashed = password_hash(credentials.password.get_secret_value())
     with database() as conn:
         user = conn.execute("""
@@ -157,5 +159,5 @@ def logout(request: Request, response: Response, user=Depends(current_user)):
     with database() as conn:
         conn.execute("DELETE FROM ps_accounts.sessions WHERE digest = %s AND user_id = %s",
                      (digest(request.cookies[COOKIE]), user["id"]))
-    response.delete_cookie(COOKIE, path="/", httponly=True, samesite="strict")
+    response.delete_cookie(COOKIE, path="/", secure=cloud.ACTIVE, httponly=True, samesite="strict")
     return {"signed_out": True}

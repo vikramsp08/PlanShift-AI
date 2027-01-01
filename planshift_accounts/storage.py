@@ -4,7 +4,12 @@ from contextlib import contextmanager
 from pathlib import Path
 import psycopg
 from fastapi import HTTPException
-from backend.database import get_connection
+from . import cloud
+
+if cloud.ACTIVE:
+    from .cloud import connect as get_connection
+else:
+    from backend.database import get_connection
 
 
 @contextmanager
@@ -15,7 +20,7 @@ def database():
     except psycopg.errors.UndefinedTable as exc:
         raise HTTPException(409, "Check the demo_students table and database setup.") from exc
     except psycopg.OperationalError as exc:
-        raise HTTPException(503, "Database unavailable. Check Docker Desktop and run docker compose up -d.") from exc
+        raise HTTPException(503, "Database unavailable. Retry shortly." if cloud.ACTIVE else "Database unavailable. Check Docker Desktop and run docker compose up -d.") from exc
     except psycopg.Error as exc:
         logging.warning("PostgreSQL returned %s", exc.sqlstate)
         raise HTTPException(500, "Check database permissions and table structure.") from exc
@@ -25,6 +30,9 @@ def initialize():
     script = Path(__file__).with_name("schema.sql").read_text(encoding="utf8")
     with database() as conn:
         conn.execute("SELECT pg_advisory_xact_lock(8057103)")
+        if cloud.ACTIVE:
+            conn.execute("SET LOCAL statement_timeout = '45s'")
+            conn.execute(Path(__file__).with_name("seed_cloud.sql").read_text(encoding="utf8"), prepare=False)
         conn.execute(script, prepare=False)
 
 

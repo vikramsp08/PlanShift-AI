@@ -1,3 +1,4 @@
+import { hosted as isCloud } from './session.js';
 import { Advisor } from './Advisor.jsx';
 import { call } from './session.js';
 import React, { useRef, useState, useEffect } from 'react';
@@ -192,7 +193,7 @@ export function Lab({ seed }) {
         </div>
         <div className="spread">
           <small>
-            {api ? 'Local FastAPI inference' : 'Processed in your browser'} · Random forest · No SQL
+            {api ? (isCloud ? 'Hosted FastAPI inference' : 'Local FastAPI inference') : 'Processed in your browser'} · Random forest · No SQL
             execution
           </small>
           <button className="primary" disabled={pending} onClick={run}>

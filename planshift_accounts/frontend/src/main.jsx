@@ -1,3 +1,4 @@
+import { hosted as isCloud } from './session.js';
 import { Gate, UserControl } from './Account.jsx';
 import { Studio } from './Studio.jsx';
 import React, { useMemo, useState } from 'react';
@@ -455,7 +456,7 @@ function App({ account, logout }) {
         {page === 3 && <Evaluation k={k} />}
         {page === 4 ? (
           <footer>
-            <BadgeCheck size={15} /> Local connection <span>·</span> Temporary test tables{' '}
+            <BadgeCheck size={15} /> {isCloud ? 'Hosted connection' : 'Local connection'} <span>·</span> Temporary test tables{' '}
             <span>·</span> Median of 5 runs
           </footer>
         ) : (

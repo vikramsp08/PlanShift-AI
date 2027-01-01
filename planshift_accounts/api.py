@@ -7,7 +7,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, RedirectResponse
 from pydantic import BaseModel, ConfigDict, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
-from . import auth, scoring
+from . import auth, cloud, scoring
 from .auth import current_user
 from .storage import database, initialize
 from .experiment import benchmark, detail, SOURCE, classify
@@ -21,17 +21,21 @@ async def lifespan(app):
 
 app = FastAPI(title="PlanShift Accounts", version="2.0.0", lifespan=lifespan,
               docs_url=None, redoc_url=None)
-app.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1"])
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=[cloud.HOST] if cloud.ACTIVE else ["localhost", "127.0.0.1"])
 app.include_router(auth.router)
 app.include_router(scoring.app)
 busy = Lock()
 
 
 @app.middleware("http")
-async def local_only(request: Request, call_next):
+async def protect_workspace(request: Request, call_next):
+    if cloud.ACTIVE:
+        error = cloud.check_request(request)
+        if error:
+            return JSONResponse({"detail": error[1]}, status_code=error[0])
     origin = request.headers.get("origin")
     allowed = {"http://127.0.0.1:8003", "http://localhost:8003"}
-    if origin and (origin not in allowed or origin != str(request.base_url).rstrip("/")):
+    if not cloud.ACTIVE and origin and (origin not in allowed or origin != str(request.base_url).rstrip("/")):
         return JSONResponse({"detail": "Use the local PlanShift tab."}, status_code=403)
     if request.method != "GET" and request.headers.get("X-PlanShift") != "accounts":
         return JSONResponse({"detail": "Use the PlanShift app to make changes."}, status_code=403)

@@ -15,7 +15,7 @@ import {
   Check,
   LoaderCircle,
 } from 'lucide-react';
-import { call, setSession } from './session.js';
+import { call, hosted, setSession } from './session.js';
 
 function PlanGraphic() {
   return (
@@ -129,6 +129,7 @@ function Login({ onLogin, notice }) {
         '/api/auth/' + (creating ? 'signup' : 'login'),
         { username: username.trim(), password },
         false,
+        hosted && creating ? e.currentTarget.elements.invite.value.trim() : '',
       );
       onLogin(account);
     } catch (err) {
@@ -165,7 +166,7 @@ function Login({ onLogin, notice }) {
           <PlanGraphic />
           <div className="ac-local">
             <span />
-            Local workspace
+            {hosted ? 'Hosted workspace' : 'Local workspace'}
           </div>
         </div>
         <div className="ac-side">
@@ -239,6 +240,16 @@ function Login({ onLogin, notice }) {
                 </div>
               </>
             )}
+            {hosted && creating && (
+              <>
+                <label htmlFor="invite">Workspace invite code</label>
+                <div className="ac-field">
+                  <KeyRound size={17} />
+                  <input type="password" id="invite" name="invite" autoComplete="off"
+                    placeholder="Ask the workspace owner" required maxLength={256} />
+                </div>
+              </>
+            )}
             {error && (
               <p className="ac-fail" role="alert">
                 {error}
@@ -262,7 +273,7 @@ function Login({ onLogin, notice }) {
             </div>
           </form>
           <div className="ac-tip">
-            <ShieldCheck size={15} /> Stored in your local PostgreSQL database
+            <ShieldCheck size={15} /> {hosted ? 'Hosted on PostgreSQL. Use sample data only.' : 'Stored in your local PostgreSQL database'}
           </div>
         </div>
       </main>

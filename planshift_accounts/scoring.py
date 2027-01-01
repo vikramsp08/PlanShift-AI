@@ -5,6 +5,7 @@ from fastapi import APIRouter, HTTPException, Depends
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from . import cloud
 from .auth import current_user
 from .ml.engine import ROOT, load_model, predict, rank
 
@@ -43,7 +44,8 @@ def dashboard():
     page = ROOT / "PlanShift.html"
     if not page.exists():
         raise HTTPException(503, "Build the dashboard first (npm run build in frontend).")
-    return page.read_text(encoding="utf-8").replace('data-mode="offline"', 'data-mode="api"', 1)
+    mode = 'data-mode="api" data-cloud="yes"' if cloud.ACTIVE else 'data-mode="api"'
+    return page.read_text(encoding="utf-8").replace('data-mode="offline"', mode, 1)
 
 
 @app.get("/api/health")

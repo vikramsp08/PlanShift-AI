@@ -1,3 +1,4 @@
+import { hosted as isCloud } from './session.js';
 import { Advisor } from './Advisor.jsx';
 import { call } from './session.js';
 import { Summary, AddTiming } from './Account.jsx';
@@ -333,7 +334,7 @@ export function Studio({ go }) {
       setError(
         (saved ? 'Saved run #' + saved.id + '. History refresh failed. ' : '') +
           (e instanceof TypeError
-            ? 'Studio is offline. Start the local Python server and refresh.'
+            ? (isCloud ? 'Unable to reach the service. Retry shortly.' : 'Studio is offline. Start the local Python server and refresh.')
             : e.message),
       );
     } finally {
@@ -353,7 +354,7 @@ export function Studio({ go }) {
         <div className="ps-live-db">
           <Database size={15} />
           {history
-            ? 'PostgreSQL ' + history.postgres + ' · local'
+            ? 'PostgreSQL ' + history.postgres + (isCloud ? ' · cloud' : ' · local')
             : busy
               ? 'Connecting…'
               : 'Check connection'}
