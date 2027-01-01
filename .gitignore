@@ -1,0 +1,35 @@
+
+.env
+.venv/
+.venv-1/
+__pycache__/
+
+# Virtual environments
+.venv*/
+venv/
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+
+# Environment secrets
+.env
+.env.*
+!.env.example
+
+# Frontend
+node_modules/
+
+# Editor
+.vscode/
+.idea/
+
+# Logs and temporary files
+*.log
+*.tmp
+
+# System files
+.DS_Store
+Thumbs.db

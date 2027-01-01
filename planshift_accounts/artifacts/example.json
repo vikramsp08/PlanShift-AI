@@ -1,0 +1,102 @@
+{
+  "before": [
+    {
+      "Plan": {
+        "Node Type": "Limit",
+        "Parallel Aware": false,
+        "Async Capable": false,
+        "Startup Cost": 73.22,
+        "Total Cost": 73.25,
+        "Plan Rows": 10,
+        "Plan Width": 12,
+        "Plans": [
+          {
+            "Node Type": "Sort",
+            "Parent Relationship": "Outer",
+            "Parallel Aware": false,
+            "Async Capable": false,
+            "Startup Cost": 73.22,
+            "Total Cost": 73.27,
+            "Plan Rows": 19,
+            "Plan Width": 12,
+            "Sort Key": [
+              "day DESC"
+            ],
+            "Plans": [
+              {
+                "Node Type": "Bitmap Heap Scan",
+                "Parent Relationship": "Outer",
+                "Parallel Aware": false,
+                "Async Capable": false,
+                "Relation Name": "tickets",
+                "Alias": "tickets",
+                "Startup Cost": 4.44,
+                "Total Cost": 72.82,
+                "Plan Rows": 19,
+                "Plan Width": 12,
+                "Recheck Cond": "(agent_id = 23)",
+                "Plans": [
+                  {
+                    "Node Type": "Bitmap Index Scan",
+                    "Parent Relationship": "Outer",
+                    "Parallel Aware": false,
+                    "Async Capable": false,
+                    "Index Name": "ix_tickets_owner",
+                    "Startup Cost": 0.0,
+                    "Total Cost": 4.44,
+                    "Plan Rows": 19,
+                    "Plan Width": 0,
+                    "Index Cond": "(agent_id = 23)"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "after": [
+    {
+      "Plan": {
+        "Node Type": "Limit",
+        "Parallel Aware": false,
+        "Async Capable": false,
+        "Startup Cost": 2100.4,
+        "Total Cost": 2100.43,
+        "Plan Rows": 10,
+        "Plan Width": 12,
+        "Plans": [
+          {
+            "Node Type": "Sort",
+            "Parent Relationship": "Outer",
+            "Parallel Aware": false,
+            "Async Capable": false,
+            "Startup Cost": 2100.4,
+            "Total Cost": 2100.45,
+            "Plan Rows": 19,
+            "Plan Width": 12,
+            "Sort Key": [
+              "day DESC"
+            ],
+            "Plans": [
+              {
+                "Node Type": "Seq Scan",
+                "Parent Relationship": "Outer",
+                "Parallel Aware": false,
+                "Async Capable": false,
+                "Relation Name": "tickets",
+                "Alias": "tickets",
+                "Startup Cost": 0.0,
+                "Total Cost": 2100.0,
+                "Plan Rows": 19,
+                "Plan Width": 12,
+                "Filter": "(agent_id = 23)"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}
