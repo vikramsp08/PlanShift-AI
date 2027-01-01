@@ -1,63 +1,75 @@
 # PlanShift AI
 
-**Which SQL queries should you retest first after changing a PostgreSQL index?**
+**Which PostgreSQL queries should you retest first after an index change?** PlanShift compares the old and new query plans, then ranks queries by how likely they are to slow down.
 
-PlanShift ranks before-and-after query plans by slowdown risk. You can inspect the plan changes, choose a test budget and check the predictions against measured execution times.
+**[Try the public demo](https://vikramsp08.github.io/PlanShift-AI/)** (no login) · [Hosted workspace](https://planshift-ai.onrender.com/studio) (invite required for signup) · [Run locally](#run-locally)
 
-**Stack** · Python 3.12 · FastAPI · PostgreSQL 17 · psycopg 3 · React · scikit-learn · Docker Compose
+With a budget of **90 tests out of 360**, the random forest caught **90 of 103 regressions** on a generated Helpdesk workload. Ranking by estimated cost change caught 84 at the same budget.
 
-## Try it in two minutes
+[![Helpdesk evaluation. Each mark represents one plan pair, ordered down the columns by risk. The top 90 caught 90 regressions. The remaining pairs contained 13 missed regressions and 257 cases without a regression.](assets/coverage.svg)](https://vikramsp08.github.io/PlanShift-AI/)
 
-Open [PlanShift.html](planshift_accounts/PlanShift.html) locally in Chrome or Edge after downloading the repository. The offline demo includes a trained random forest, sample plans and evaluation results. No account or database is needed for this walkthrough.
+## Try the demo in two minutes
 
-1. In **Demo study**, choose **Random forest** and set the test budget to **25%**. The selected 90 tests cover 90 of 103 regressions.
-2. In **Demo queries**, open **H-001 · Account history**. The lookup changed from a bitmap index scan to a sequential scan. Median runtime rose from 0.043 ms to 5.711 ms.
-3. Review **Optimization recommendations**. For H-001, compare the original lookup index with a candidate on `(agent_id, day DESC)` in a test database. PlanShift never applies the suggestion.
-4. Increase the budget to **30%**. In this dataset, the next 18 tests catch the remaining 13 regressions.
+1. Open **Demo study**, select **Random forest** and set the test budget to **25%**. The queue shows the 90 highest-ranked pairs.
+2. In **Demo queries**, open **H-001 · Account history**. After the lookup index was dropped, PostgreSQL switched from a bitmap index scan to a sequential scan. Median execution time rose from **0.043 ms to 5.711 ms**.
+3. Return to **Demo study** and set the budget to **30%**. The next 18 tests catch all 13 remaining regressions in this dataset.
 
-## How it works
+The public demo runs in your browser. To use it offline, download the repository and open [PlanShift.html](planshift_accounts/PlanShift.html) locally. For live PostgreSQL benchmarks and saved history, use the hosted workspace or run the app locally. Local and hosted accounts are separate.
 
-| Stage | What PlanShift does |
-| --- | --- |
-| Compare | Reads PostgreSQL `EXPLAIN (FORMAT JSON)` plans for the same query before and after a change. |
-| Rank | Extracts 63 features from operator counts, tree structure, estimated costs and row counts. A 96-tree random forest scores each pair. |
-| Explain | Highlights changes in scans, sorting and joins. Separate rules suggest experiments to try. |
-| Measure | Runs a fixed email lookup against two temporary copies of up to 100,000 demo rows. One copy has an email index. The original table stays unchanged. |
-| Review | Stores each signed-in user's benchmark results and manual timings separately. Export benchmark evidence as JSON or the demo queue as CSV. |
+## How PlanShift decides what to test
 
-The live benchmark scores both estimated plans **before** timing the lookups. It warms up each layout once, alternates execution order and records the median of five trials per layout. A regression requires both **at least 2× the original runtime** and **an increase of at least 1 ms**. Setup and index creation time are excluded.
+1. **Compare plans.** Plan lab takes two PostgreSQL `EXPLAIN (FORMAT JSON)` plans for the same query. It highlights changes in scan types, joins, sorts and estimated cost.
+2. **Rank the pairs.** A 96-tree random forest scores 63 features drawn from plan structure, operators and planner estimates. Measured times supply the training labels. The model sees only the plans when it scores a new pair.
+3. **Check the outcome.** A measured regression requires both a runtime of at least **2×** the original and an increase of at least **1 ms**. Separate rules suggest experiments, such as testing whether a composite index could avoid a sort.
 
-Plan lab accepts JSON plans. Manual SQL entries are stored as text. Neither feature executes user-submitted SQL. Remove sensitive literals before saving or sharing results.
+The risk score sets test priority. It does not estimate runtime or give a calibrated probability. PlanShift never applies its index recommendations.
+
+## Run a live benchmark
+
+In **Benchmark**, keep student `50000` and run **Add index**, then **Remove index**. Choose **Compare plans** to inspect the change, or **Save JSON** to export the plans and timings.
+
+| One hosted example on PostgreSQL 18.7 | Before | After |
+| --- | ---: | ---: |
+| Add email index | Sequential scan · 6.664 ms | Index scan · 0.029 ms |
+| Remove email index | Index scan · 0.032 ms | Sequential scan · 6.686 ms |
+
+Each run compares a fixed email lookup on two temporary copies of up to 100,000 generated rows. Only one copy has an email index. The app scores the estimated plans first, warms up each layout once, then alternates the execution order and reports the **median of five trials** per layout. Timings exclude setup and index creation. The original table and its indexes stay unchanged.
+
+These two runs illustrate one lookup. Results vary with data distribution, cache state and concurrent activity. The evaluation below uses a separate dataset.
 
 ## Evaluation
 
-PostgreSQL 17.9 ran generated workloads. Storefront and Transit provided 720 training pairs. Helpdesk provided 360 held-out pairs, including 103 measured regressions. Each method selected 90 pairs for testing.
+PostgreSQL 17.9 ran three generated workloads. The models trained on **720 pairs** from Storefront and Transit. The **360 Helpdesk pairs** were held out for evaluation across six index changes. Each method selected 90 pairs. Recall and precision describe that selection. Average precision and ROC AUC use the full ranking.
 
-| Ranking method | Regressions caught | Recall | Precision |
-| --- | ---: | ---: | ---: |
-| Random forest | 90 / 103 | 87.4% | 100.0% |
-| XGBoost | 89 / 103 | 86.4% | 98.9% |
-| PyTorch MLP | 89 / 103 | 86.4% | 98.9% |
-| Estimated cost ratio | 84 / 103 | 81.6% | 93.3% |
+| Ranking method | Caught | Recall | Precision | Avg. precision | ROC AUC |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| **Random forest** | **90/103** | **87.4%** | **100%** | 0.9980 | 0.9994 |
+| XGBoost | 89/103 | 86.4% | 98.9% | 0.9975 | 0.9992 |
+| PyTorch MLP | 89/103 | 86.4% | 98.9% | 0.9982 | 0.9994 |
+| Estimated cost ratio | 84/103 | 81.6% | 93.3% | 0.9754 | 0.9918 |
 
-The forest caught six more regressions than the cost baseline at this budget. It still missed 13. These results describe a generated workload with recurring query patterns and reused measurements. Real workloads can differ with cache state, data distribution and concurrency. Use the score to prioritize testing. It does not predict an exact runtime or a calibrated probability.
+All 90 pairs selected by the forest were regressions, which explains the 100% precision. It missed 13 others. The generated workloads reuse query patterns and measurements, so validate the ranking on your own workload before relying on it.
 
-[Evaluation report](planshift_accounts/artifacts/report.json) · [Feature extraction](planshift_accounts/ml/engine.py) · [Training code](planshift_accounts/ml/train.py)
+[Evaluation report](planshift_accounts/artifacts/report.json) · [Held-out pairs](planshift_accounts/artifacts/holdout.json) · [Feature extraction](planshift_accounts/ml/engine.py) · [Training code](planshift_accounts/ml/train.py)
 
-## Run the full application on Windows
+## Run locally
 
-Use Python 3.12 and Docker Desktop with Linux containers. Open PowerShell in the project root. Docker runs PostgreSQL. The FastAPI server runs in your local Python environment and serves the prebuilt React interface.
+Use Python 3.12, Docker Desktop with Linux containers and PowerShell. FastAPI serves the prebuilt React interface. Docker Compose runs PostgreSQL 17. You only need Node.js if you change the frontend.
 
-### 1. Install Python dependencies
+### 1. Set up the project
+
+If you already have a checkout, open PowerShell in its root directory and skip the first two commands.
 
 ```powershell
+git clone https://github.com/vikramsp08/PlanShift-AI.git
+Set-Location PlanShift-AI
 py -3.12 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 ```
 
 ### 2. Start PostgreSQL
 
-For a fresh setup, the following creates a local password only if `.env` is missing. Keep your existing password when reusing a Docker volume.
+Keep your existing password if you reuse a Docker volume. On a fresh install, the following creates a local password only if `.env` is missing.
 
 ```powershell
 if (-not (Test-Path .env)) {
@@ -67,66 +79,40 @@ docker compose up -d
 docker compose exec -T db pg_isready -U planshift -d planshift
 ```
 
-Wait until PostgreSQL reports that it is accepting connections. The database and role are both `planshift`. The host connection uses `127.0.0.1:5433`. Keep `.env` private.
+Wait for PostgreSQL to report that it is accepting connections. The database and role are both `planshift`. The local connection uses `127.0.0.1:5433`.
 
-### 3. Seed a fresh demo database
+### 3. Seed the demo table and start the app
 
-Skip this step if `public.demo_students` already contains the 100,000 demo students. This script creates and populates the table only when it is absent.
-
-```powershell
-@'
-DO $demo$
-BEGIN
-  IF to_regclass('public.demo_students') IS NULL THEN
-    CREATE TABLE public.demo_students (
-      id SERIAL PRIMARY KEY,
-      name VARCHAR(100),
-      email VARCHAR(150),
-      marks INT
-    );
-    INSERT INTO public.demo_students (name, email, marks)
-    SELECT 'Student_' || i, 'student' || i || '@example.com', (i * 37) % 101
-    FROM generate_series(1, 100000) AS i;
-    CREATE INDEX idx_demo_students_email ON public.demo_students(email);
-    ANALYZE public.demo_students;
-  END IF;
-END;
-$demo$;
-SELECT count(*) FROM public.demo_students;
-'@ | docker compose exec -T db psql -v ON_ERROR_STOP=1 -U planshift -d planshift
-```
-
-### 4. Start PlanShift
+The [seed script](planshift_accounts/seed_cloud.sql) creates 100,000 demo students only if `public.demo_students` is absent. It leaves existing rows untouched.
 
 ```powershell
+Get-Content -Raw .\planshift_accounts\seed_cloud.sql | docker compose exec -T db psql -v ON_ERROR_STOP=1 -U planshift -d planshift
 .\.venv\Scripts\python.exe -m planshift_accounts
 ```
 
-Open [the local dashboard](http://127.0.0.1:8003/studio) and choose **Create account**. The app creates its account and history tables on startup. Try student `50000`, run **Add index**, then **Remove index**. Compare the scan types and median times. Reload the dashboard to verify that your history persists.
+Open [the local dashboard](http://127.0.0.1:8003/studio) and choose **Create account**. Local signup needs no invite code. After a benchmark, sign out and back in to check that your history persists.
 
-For later sessions, start Docker Desktop and run `docker compose up -d` followed by the Python command above. Use Ctrl+C to stop the app and `docker compose stop` to stop the database.
+For later sessions, run `docker compose up -d` and the Python launch command above. Stop the app with Ctrl+C and the database with `docker compose stop`.
 
 ## Development
 
-| Path | Role |
+| Component | Implementation |
 | --- | --- |
-| `backend/database.py` | Existing PostgreSQL connection helper |
-| `planshift_accounts/api.py` | Account-aware FastAPI application |
-| `planshift_accounts/auth.py` | Password hashing, session validation and sign-out |
-| `planshift_accounts/experiment.py` | Controlled benchmark and saved evidence |
-| `planshift_accounts/frontend/src/` | React interface and recommendation rules |
-| `planshift_accounts/ml/` | Workload generator, model training and inference |
-| `planshift_accounts/tests/` | Model, benchmark and account isolation tests |
+| React dashboard | [Benchmark, Plan lab, evaluation and recommendations](planshift_accounts/frontend/src/) |
+| FastAPI | [Routes](planshift_accounts/api.py), [authentication](planshift_accounts/auth.py) and [plan scoring](planshift_accounts/scoring.py) |
+| PostgreSQL and psycopg 3 | [Benchmark protocol](planshift_accounts/experiment.py), [schema](planshift_accounts/schema.sql) and [storage](planshift_accounts/storage.py) |
+| Machine learning | [Workload generation](planshift_accounts/ml/benchmark.py) and [scikit-learn training](planshift_accounts/ml/train.py) |
+| Deployment | [Render Blueprint](render.yaml) and [Neon setup](HOSTING.md) |
 
-Run the standard test suite from the project root.
+Run the Python tests from the project root with `PLANSHIFT_CLOUD` unset.
 
 ```powershell
-.\.venv\Scripts\python.exe -m unittest discover -s planshift_accounts/tests
+.\.venv\Scripts\python.exe -B -m unittest discover -s planshift_accounts/tests -v
 ```
 
-The 18 model and benchmark tests can run without a database. Seven account integration tests additionally require `httpx` and `PLANSHIFT_TEST_DSN` pointing to a fresh disposable PostgreSQL database named `planshift_test_*`. The fixture creates tables. Never use the working database for these tests.
+The model, benchmark and cloud configuration suites contain 22 tests that run without a database. Seven account integration tests skip unless you provide a disposable database. Install `httpx` and set `PLANSHIFT_TEST_DSN` to an **empty test database** named `planshift_test_*`. The fixture creates tables. Never use your working or hosted database.
 
-For frontend changes, install Node.js 22.12 or later and run these commands.
+For frontend changes, use Node.js 22.12 or later.
 
 ```powershell
 Set-Location .\planshift_accounts\frontend
@@ -136,9 +122,10 @@ node test-advice.mjs
 npm run build
 ```
 
-See the [Accounts guide](planshift_accounts/README.md) for optional training, troubleshooting and importing legacy history.
+The build updates `planshift_accounts/PlanShift.html`. The GitHub Pages demo under `docs/` is a separate snapshot. See the [Accounts guide](planshift_accounts/README.md) for model training, troubleshooting and optional history import.
 
-## Deployment scope
+## Hosting and data handling
 
-This edition runs locally. Use the Accounts server on port 8003. The older `backend.main` prototype has shared endpoints and should stay stopped when demonstrating separate accounts. Anyone with database administrator access can inspect stored records. Review authentication, HTTPS, access controls and secret management before exposing the service publicly.
+The [hosted workspace](https://planshift-ai.onrender.com/studio) runs FastAPI on Render with Neon PostgreSQL. New accounts require an invite. Follow the [hosting guide](HOSTING.md) to deploy your own instance. The older `backend.main` prototype uses shared endpoints and should stay offline.
 
+Use sample SQL and anonymized plans. The hosted Plan lab sends JSON plans to the server. Manual entries store SQL as text, and the benchmark runs only fixed queries. Database operators can inspect stored records. Keep passwords, invite codes, connection strings and `.env` out of Git.

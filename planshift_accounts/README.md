@@ -1,24 +1,23 @@
 # PlanShift Accounts
 
-A local upgrade to the PlanShift placement project. It adds account access, per-user benchmark history, manual timing entry, personal totals and an optional import for the older shared history.
+The FastAPI app provides sign-in, per-user benchmark history, manual timing entry and an optional import from the older shared history. For the online edition, see the [hosting guide](../HOSTING.md).
 
 ## Windows par shuru karo
 
-1. Docker Desktop mein Engine running rehne do. Agar pehle ke Python servers 8001 aur 8002 par chal rahe hain, unke terminals mein Ctrl+C dabao. Unke purane routes par login check nahi hai.
-2. VS Code mein PlanShift root kholkar **Terminal → New Terminal** choose karo. Prompt PowerShell ka hona chahiye. Agar planshift=# dikh raha hai to `\q` type karke Enter dabao.
-3. Download ko ek baar extract karo aur app chalao.
+1. Pehli baar setup kar rahe ho toh [local setup guide](../README.md#run-locally) follow karo. Is repository mein app aur React build dono included hain.
+2. Agli baar Docker Desktop start karo aur project root mein PowerShell kholo. Agar `planshift=#` dikh raha hai toh `\q` se PostgreSQL console se bahar aao.
+3. Ye commands chalao.
 
 ```powershell
-Expand-Archive -LiteralPath "$HOME\Downloads\PlanShift_Accounts.zip" -DestinationPath .
+docker compose up -d
 .\.venv\Scripts\python.exe -m planshift_accounts
 ```
 
-[Accounts dashboard](http://127.0.0.1:8003/studio) open hoga. Server ka terminal khula rakho. Next time sirf doosri command chalao, ya folder ke andar Start_Accounts.cmd double-click karo.
+[Local dashboard](http://127.0.0.1:8003/studio) par **Create account** choose karo. Username ke liye 3–24 letters, numbers ya underscores aur password ke liye 12–128 characters use karo. Local signup ke liye invite code ki zarurat nahi hai. Demo mein email recovery nahi hai.
 
-4. **Create account** par click karo. Username mein 3–24 English letters, numbers ya underscore use karo. Username lowercase mein save hota hai. Apna alag 12–128 character password banao. Demo mein email recovery nahi hai. Password kisi ko mat bhejo.
-5. Naye account mein zero records dikhna normal hai. **Run benchmark** dabao ya **My query history → Add manual timing** mein apne SQL ka text aur timings daalo. Manual entry ka SQL execute nahi hota. Sensitive values pehle hata do.
+**Run benchmark** se pehla result save karo. Manual timing entry ke liye sample SQL use karo. App SQL text store karta hai, usse execute nahi karta.
 
-## Pehle ke 8 records lana optional hai
+## Optional import from the original local database
 
 Sirf apni original, single-user database par ye step karo. Koi public import URL nahi hai. Pehle account bana lo. Naye PowerShell terminal mein PlanShift root se chalao.
 
@@ -46,7 +45,7 @@ Each original record can be copied into one account once. The app copies every u
 
 ## Project structure
 
-This is an add-on for the existing PlanShift project. It expects Python 3.12 with FastAPI, Pydantic 2, Uvicorn, psycopg 3, python-dotenv and the existing backend.database.get_connection function returning a psycopg connection with dictionary rows. Use the existing PostgreSQL database, demo_students sample data and permission to create a schema and temporary tables. The prebuilt interface needs no Node installation.
+The local app uses Python 3.12 with FastAPI, Pydantic 2, Uvicorn, psycopg 3, python-dotenv and the existing backend.database.get_connection function returning a psycopg connection with dictionary rows. Use the existing PostgreSQL database, demo_students sample data and permission to create a schema and temporary tables. The prebuilt interface needs no Node installation.
 
 | File | Purpose |
 | --- | --- |
@@ -61,15 +60,15 @@ This is an add-on for the existing PlanShift project. It expects Python 3.12 wit
 
 The app reuses only the database connection from the original backend. It exposes its own authenticated /queries, /analysis and /api/studio routes. The backend derives ownership from the session. A submitted owner ID is rejected. Each login issues a random HttpOnly, SameSite=Strict session cookie. The database stores a digest of the token. The UI also sends an in-memory session key to bind requests to the active tab's session. Sessions expire after 12 hours or on logout. Passwords use a random salt and scrypt with N=32768, r=8 and p=3. The single-process local login throttle resets at restart.
 
-### Placement demo
+### Interpreting a run
 
-“PlanShift compares query plans to prioritize database regression tests. I score the plans before measuring runtime, then compare median timings with and without an email index. A regression takes at least twice as long and adds at least one millisecond. Each user can review their own runs and export the evidence.”
+PlanShift scores the estimated plans before measuring execution time. It compares the median runtime with and without an email index. A regression takes at least twice as long and adds at least one millisecond. Each user can review their own runs and export the evidence.
 
 Scores help rank tests. They do not predict a precise runtime. The included evaluation uses generated PostgreSQL workloads with 720 training and 360 held-out comparisons. Live runs do not retrain the model. The dashboard shows machine-specific measurements on temporary copies. The original email index is unchanged.
 
 ### Local scope
 
-Keep this edition on loopback. It does not provide email recovery, public hosting, HTTPS termination or a distributed rate limiter. Anybody with operator access to the database or the local project credentials can read the data. Stop older shared endpoints before letting others use the app. Sign out on shared machines. Keep .env, .venv*, local credentials, exported queries and browser downloads out of Git.
+Keep the local server on loopback. The [hosted workspace](../HOSTING.md) uses a separate database and runs behind managed HTTPS. Neither mode provides email recovery or a distributed rate limiter. Anybody with operator access to the database or the local project credentials can read the data. Stop older shared endpoints before letting others use the app. Sign out on shared machines. Keep .env, .venv*, local credentials, exported queries and browser downloads out of Git.
 
 ### Testing and optional rebuild
 
@@ -77,8 +76,8 @@ Keep this edition on loopback. It does not provide email recovery, public hostin
 .\.venv\Scripts\python.exe -m unittest discover -s planshift_accounts/tests
 ```
 
-The 18 model and experiment tests run without a test database. Seven additional integration tests require httpx and PLANSHIFT_TEST_DSN pointing to a **fresh disposable** database with a name starting with planshift_test_. The integration fixture creates sample tables there. Never point it at your working database.
+The 18 model and experiment tests and four cloud configuration tests run without a test database. Seven additional integration tests require httpx and PLANSHIFT_TEST_DSN pointing to a **fresh disposable** database with a name starting with planshift_test_. The integration fixture creates sample tables there. Never point it at your working database.
 
-React source and the built page are included. For UI edits, use Node 22.12+ in planshift_accounts/frontend and run `npm ci`, `node test.mjs` and `npm run build`. To reproduce the forest, use a separate training environment with numpy 2.3.5 and scikit-learn 1.8.0, then run `python -m planshift_accounts.ml.train --out training-output` from the project root.
+React source and the built page are included. For UI edits, use Node 22.12+ in planshift_accounts/frontend and run `npm ci`, `node test.mjs`, `node test-advice.mjs` and `npm run build`. To reproduce the forest, use a separate training environment with numpy 2.3.5 and scikit-learn 1.8.0, then run `python -m planshift_accounts.ml.train --out training-output` from the project root.
 
 Design references include the OWASP cheat sheets on [password storage](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html), [session management](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html) and [request forgery prevention](https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html).
